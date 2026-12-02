@@ -48,3 +48,24 @@
     border-color: #b91c1c;
     background-color: #fff7f7;
 }
+
+/* Tooltip arti singkatan kolom rekap (masukan dosen pembimbing 2) */
+.tooltip-keterangan {
+    position: fixed;
+    z-index: 60;
+    max-width: 16rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.5rem;
+    background-color: #2e2250;
+    color: #ffffff;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.4;
+    text-align: left;
+    box-shadow: 0 8px 20px rgb(0 0 0 / 0.18);
+    pointer-events: none;
+}
+
+.tooltip-keterangan[hidden] {
+    display: none;
+}
