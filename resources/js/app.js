@@ -1,5 +1,6 @@
 import './bootstrap';
 import './keterangan';
+import './pemberitahuan';
 import { createIcons, icons } from 'lucide';
 
 // Ikon Lucide: <i data-lucide="nama-ikon"></i>

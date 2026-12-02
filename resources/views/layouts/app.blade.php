@@ -131,6 +131,13 @@
         @endforeach
     </nav>
 @endif
+{{-- Pop up notifikasi baru: diperiksa saat halaman dibuka dan setiap 30 detik (resources/js/pemberitahuan.js) --}}
+<div id="wadah-pemberitahuan" aria-live="polite"
+     data-url="{{ route('notifikasi.cek') }}"
+     data-daftar="{{ route('notifikasi') }}"
+     data-pengguna="{{ auth()->id() }}"
+     class="pointer-events-none fixed inset-x-4 top-20 z-50 flex flex-col gap-2 md:inset-x-auto md:right-6 md:top-6 md:w-96"></div>
+
 @stack('script')
 </body>
 </html>
