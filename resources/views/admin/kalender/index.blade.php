@@ -40,7 +40,11 @@
             @endif
         </p>
     </div>
-    <div class="flex gap-2">
+    <div class="flex flex-wrap gap-2">
+        <button type="button" data-buka-libur
+                class="inline-flex items-center gap-2 rounded-xl border border-garis bg-white px-4 py-2.5 text-sm font-semibold hover:bg-gray-50">
+            <i data-lucide="calendar-days" class="h-4 w-4"></i> Libur nasional
+        </button>
         <a href="{{ route('admin.kalender.impor', ['unit' => $unit->id]) }}"
            class="inline-flex items-center gap-2 rounded-xl border border-garis bg-white px-4 py-2.5 text-sm font-semibold hover:bg-gray-50">
             <i data-lucide="upload" class="h-4 w-4"></i> Impor Excel
@@ -231,6 +235,22 @@
         </div>
 
         <div class="grid gap-4 px-6 py-5 sm:grid-cols-2">
+            <label class="{{ $kelasLabel }} sm:col-span-2">Agenda
+                <select name="agenda" class="{{ $kelasInput }}">
+                    <option value="" disabled @selected(! old('agenda'))>Pilih agenda rutin…</option>
+                    @foreach (collect($agendaRutin)->groupBy('kelompok', true) as $kelompok => $isiKelompok)
+                        <optgroup label="{{ $kelompok }}">
+                            @foreach ($isiKelompok as $kunciAgenda => $a)
+                                <option value="{{ $kunciAgenda }}" @selected(old('agenda') === $kunciAgenda)>{{ $a['nama'] }}{{ $a['keterangan'] ? ' – '.$a['keterangan'] : '' }}</option>
+                            @endforeach
+                        </optgroup>
+                    @endforeach
+                    <option value="lainnya" @selected(old('agenda') === 'lainnya')>Lainnya (tulis nama sendiri)</option>
+                </select>
+                @error('agenda') <span data-galat class="mt-1 block text-xs font-normal text-merah">{{ $message }}</span> @enderror
+                <span class="mt-1 block text-xs font-normal text-gray-500">Agenda rutin mengisi nama, kategori, dan berlaku untuk dengan format baku. Pilih "Lainnya" untuk kegiatan yang tidak rutin.</span>
+            </label>
+
             <label class="{{ $kelasLabel }} sm:col-span-2">Nama kegiatan
                 <input name="nama" value="{{ old('nama') }}" placeholder="Contoh: Rapat Sabtu atau Libur Akhir Semester" class="{{ $kelasInput }}">
                 @error('nama') <span data-galat class="mt-1 block text-xs font-normal text-merah">{{ $message }}</span> @enderror
@@ -297,6 +317,88 @@
     </form>
 </dialog>
 
+{{-- ================= POPUP LIBUR NASIONAL ================= --}}
+<dialog id="modal-libur" class="m-auto max-h-[92vh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-3xl p-0 backdrop:bg-gray-900/60">
+    <form id="form-libur" method="POST" action="{{ route('admin.kalender.libur-nasional') }}">
+        @csrf
+        <input type="hidden" name="_unit" value="{{ $unit->id }}">
+        <input type="hidden" name="_bulan" value="{{ $bulan->format('Y-m') }}">
+
+        <div class="flex items-start justify-between border-b border-garis px-6 py-4">
+            <div>
+                <h2 class="text-xl font-extrabold">Libur nasional & cuti bersama</h2>
+                <p class="text-sm text-gray-500">Data SKB 3 Menteri · berlaku untuk guru dan staf di semua unit</p>
+            </div>
+            <button type="button" data-tutup-modal class="rounded-lg border border-garis p-2"><i data-lucide="x" class="h-4 w-4"></i></button>
+        </div>
+
+        <div class="px-6 py-5">
+            @if (empty($liburNasional))
+                <p class="text-sm text-gray-500">Belum ada data libur nasional. Tambahkan pada berkas config/libur_nasional.php.</p>
+            @else
+                <div class="flex flex-wrap items-end justify-between gap-3">
+                    <label class="{{ $kelasLabel }}">Tahun
+                        <select name="tahun" class="{{ $kelasInput }} w-32">
+                            @foreach (array_keys($liburNasional) as $t)
+                                <option value="{{ $t }}" @selected((int) old('tahun', $tahunLibur) === $t)>{{ $t }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <div class="flex flex-wrap gap-2 text-xs font-semibold">
+                        <button type="button" data-centang="Libur Nasional" class="rounded-lg border border-garis px-3 py-1.5 hover:bg-gray-50">Centang libur nasional</button>
+                        <button type="button" data-centang="Cuti Bersama" class="rounded-lg border border-garis px-3 py-1.5 hover:bg-gray-50">Centang cuti bersama</button>
+                        <button type="button" data-centang="" class="rounded-lg border border-garis px-3 py-1.5 hover:bg-gray-50">Kosongkan</button>
+                    </div>
+                </div>
+
+                @foreach ($liburNasional as $t => $isiTahun)
+                    <div data-tahun-libur="{{ $t }}" class="mt-4 {{ $t === $tahunLibur ? '' : 'hidden' }}">
+                        <p class="text-xs text-gray-500">Sumber: {{ $isiTahun['sumber'] }}</p>
+                        <div class="mt-2 divide-y divide-garis rounded-2xl border border-garis">
+                            @foreach ($isiTahun['daftar'] as $l)
+                                <label class="flex items-center gap-3 px-4 py-2.5 text-sm {{ $l['ada'] ? 'opacity-60' : 'cursor-pointer hover:bg-gray-50' }}">
+                                    <input type="checkbox" name="pilih[]" value="{{ $l['indeks'] }}" data-kategori="{{ $l['kategori'] }}"
+                                           @if ($l['ada']) disabled data-ada @elseif ($l['kategori'] === 'Libur Nasional') checked @endif
+                                           class="h-4 w-4 shrink-0 accent-merah">
+                                    <span class="w-24 shrink-0 font-semibold">{{ $l['tanggal']->translatedFormat('D, j M') }}</span>
+                                    <span class="min-w-0 flex-1 leading-tight">
+                                        {{ $l['nama'] }}
+                                        @if ($l['ada'])
+                                            <span class="block text-xs text-gray-500">Sudah ada di kalender</span>
+                                        @elseif (! $l['hariKerja'])
+                                            <span class="block text-xs text-gray-500">Jatuh pada hari nonkerja, tidak mengurangi hari efektif</span>
+                                        @endif
+                                    </span>
+                                    <span class="shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold {{ $l['kategori'] === 'Libur Nasional' ? 'bg-red-100 text-red-800' : 'bg-orange-100 text-orange-800' }}">
+                                        {{ $l['kategori'] }}
+                                    </span>
+                                </label>
+                            @endforeach
+                        </div>
+                    </div>
+                @endforeach
+
+                @if ($errors->libur->any())
+                    <p class="mt-3 text-sm text-merah">{{ $errors->libur->first() }}</p>
+                @endif
+
+                <p class="mt-4 rounded-xl bg-yellow-50 p-3 text-xs text-yellow-900">
+                    Libur nasional dicentang otomatis. Cuti bersama bagi sekolah swasta mengikuti keputusan pimpinan, jadi centang hanya yang diikuti sekolah.
+                    Tanggal yang sudah ada dilewati, dan status presensi tanggal yang sudah lewat dihitung ulang.
+                </p>
+            @endif
+        </div>
+
+        <div class="flex justify-end gap-2 border-t border-garis bg-krem/50 px-6 py-4">
+            <button type="button" data-tutup-modal class="rounded-xl border border-garis bg-white px-5 py-2.5 text-sm font-semibold">Batal</button>
+            <button type="submit" @disabled(empty($liburNasional))
+                    class="rounded-xl bg-merah px-5 py-2.5 text-sm font-semibold text-white hover:bg-merah-tua disabled:opacity-40">
+                Simpan <span data-jumlah-libur>0</span> tanggal
+            </button>
+        </div>
+    </form>
+</dialog>
+
 {{-- ================= POPUP SEMESTER ================= --}}
 <dialog id="modal-semester" class="m-auto w-[calc(100%-2rem)] max-w-lg rounded-3xl p-0 backdrop:bg-gray-900/60">
     <form id="form-semester" method="POST" action="{{ route('admin.kalender.semester') }}">
@@ -344,6 +446,7 @@
 @push('script')
 <script>
     const HKT = 'Hari Kerja Tambahan';
+    const AGENDA = @json($agendaRutin);
     const modal = document.getElementById('modal-entri');
     const form = document.getElementById('form-entri');
     const kotakJam = document.getElementById('kotak-jam');
@@ -358,6 +461,72 @@
         if (hkt) form.elements['berlaku_untuk'].value = 'Guru dan Staf';
     }
     form.elements['kategori'].addEventListener('change', aturJam);
+
+    // ---------- Agenda rutin: isi otomatis & kunci format baku ----------
+    const bentukDasar = (teks) => (teks ?? '').toLowerCase().replaceAll('&', ' dan ').replace(/[^a-z0-9]+/g, ' ').trim();
+
+    function cariAgenda(nama) {
+        const dicari = bentukDasar(nama);
+        if (!dicari) return null;
+        return Object.keys(AGENDA).find((k) =>
+            [AGENDA[k].nama, ...AGENDA[k].alias].some((sebutan) => bentukDasar(sebutan) === dicari)) ?? null;
+    }
+
+    function kunci(el, terkunci) {
+        if (el.tagName === 'INPUT') {
+            el.readOnly = terkunci;
+        } else {
+            el.tabIndex = terkunci ? -1 : 0;
+            el.classList.toggle('pointer-events-none', terkunci);
+        }
+        el.classList.toggle('bg-white', !terkunci);
+        el.classList.toggle('bg-gray-50', terkunci);
+        el.classList.toggle('text-gray-600', terkunci);
+        el.setAttribute('aria-readonly', terkunci ? 'true' : 'false');
+    }
+
+    // mode: 'pilih' (admin memilih agenda), 'muat' (membuka entri lama), 'kunci' (hanya mengunci)
+    function aturAgenda(mode) {
+        const pilihan = form.elements['agenda'].value;
+        const a = AGENDA[pilihan];
+        const nama = form.elements['nama'];
+        const kategori = form.elements['kategori'];
+        const berlaku = form.elements['berlaku_untuk'];
+
+        if (a && mode !== 'kunci') {
+            nama.value = a.nama;
+            kategori.value = a.kategori;
+            if (mode === 'pilih' || !a.berlaku_bebas) berlaku.value = a.berlaku_untuk;
+        }
+
+        if (a && mode === 'pilih') {
+            if (a.jam_masuk) {
+                form.elements['jam_masuk'].value = a.jam_masuk;
+                form.elements['jam_pulang'].value = a.jam_pulang;
+            }
+            // Peringatan bertanggal tetap: isi tanggal pada tahun yang sedang dipilih
+            if (a.tanggal && form.elements['_method'].value === 'POST') {
+                const tahun = (form.elements['tanggal_mulai'].value || form.dataset.tanggalAwal).slice(0, 4);
+                form.elements['tanggal_mulai'].value = `${tahun}-${a.tanggal}`;
+                form.elements['tanggal_selesai'].value = `${tahun}-${a.tanggal}`;
+            }
+        }
+
+        // Pindah ke "Lainnya": kosongkan nama bawaan agenda agar ditulis sendiri
+        if (mode === 'pilih' && pilihan === 'lainnya' && cariAgenda(nama.value)) {
+            nama.value = '';
+            nama.focus();
+        }
+
+        kunci(nama, !!a);
+        kunci(kategori, !!a);
+        kunci(berlaku, !!a && !a.berlaku_bebas);
+        aturJam();
+    }
+    form.elements['agenda'].addEventListener('change', () => aturAgenda('pilih'));
+    // Jaga-jaga: kolom yang dikunci tidak bisa diubah lewat keyboard
+    ['kategori', 'berlaku_untuk'].forEach((n) =>
+        form.elements[n].addEventListener('change', () => { if (AGENDA[form.elements['agenda'].value]) aturAgenda('muat'); }));
 
     function aturMode(mode, data) {
         const tambah = mode === 'tambah';
@@ -377,8 +546,9 @@
         form.elements['tanggal_selesai'].value = data?.tanggal_selesai ?? awal;
         form.elements['jam_masuk'].value = data?.jam_masuk ?? '07:00';
         form.elements['jam_pulang'].value = data?.jam_pulang ?? '12:00';
+        form.elements['agenda'].value = data ? (cariAgenda(data.nama) ?? 'lainnya') : '';
         modal.querySelectorAll('[data-galat]').forEach((el) => el.remove());
-        aturJam();
+        aturAgenda('muat');
     }
 
     function bukaTambah(tanggal = null) {
@@ -415,15 +585,55 @@
     document.querySelectorAll('[data-tutup-modal]').forEach((tombol) =>
         tombol.addEventListener('click', () => tombol.closest('dialog').close()));
 
+    // ---------- Libur nasional & cuti bersama ----------
+    const modalLibur = document.getElementById('modal-libur');
+    const formLibur = document.getElementById('form-libur');
+    const pilihTahun = formLibur.elements['tahun'];
+    const kotakTahun = () => formLibur.querySelector(`[data-tahun-libur="${pilihTahun?.value}"]`);
+
+    function hitungLibur() {
+        const jumlah = kotakTahun()?.querySelectorAll('input[type=checkbox]:checked:not(:disabled)').length ?? 0;
+        formLibur.querySelector('[data-jumlah-libur]').textContent = jumlah;
+        formLibur.querySelector('[type=submit]').disabled = jumlah === 0;
+    }
+
+    // Hanya kotak centang tahun yang dipilih yang ikut terkirim
+    function aturTahun() {
+        formLibur.querySelectorAll('[data-tahun-libur]').forEach((el) => {
+            const aktif = el.dataset.tahunLibur === pilihTahun?.value;
+            el.classList.toggle('hidden', !aktif);
+            el.querySelectorAll('input[type=checkbox]:not([data-ada])').forEach((c) => (c.disabled = !aktif));
+        });
+        hitungLibur();
+    }
+
+    pilihTahun?.addEventListener('change', aturTahun);
+    formLibur.addEventListener('change', (e) => { if (e.target.type === 'checkbox') hitungLibur(); });
+    formLibur.querySelectorAll('[data-centang]').forEach((tombol) =>
+        tombol.addEventListener('click', () => {
+            kotakTahun()?.querySelectorAll('input[type=checkbox]:not([data-ada])').forEach((c) => {
+                if (tombol.dataset.centang === '') c.checked = false;
+                else if (c.dataset.kategori === tombol.dataset.centang) c.checked = true;
+            });
+            hitungLibur();
+        }));
+    document.querySelector('[data-buka-libur]').addEventListener('click', () => {
+        aturTahun();
+        modalLibur.showModal();
+    });
+    aturTahun();
+
     // Buka kembali popup jika validasi gagal
     const modeAwal = @json(session('modal'));
     if (modeAwal === 'semester') {
         modalSemester.showModal();
+    } else if (modeAwal === 'libur') {
+        modalLibur.showModal();
     } else if (modeAwal) {
         const idAwal = @json(old('_id'));
         const tombolAwal = idAwal ? document.querySelector(`[data-edit][data-id="${idAwal}"]`) : null;
         aturMode(tombolAwal ? 'edit' : 'tambah', tombolAwal ? JSON.parse(tombolAwal.dataset.entri) : null);
-        aturJam();
+        aturAgenda('kunci');
         modal.showModal();
     }
 </script>

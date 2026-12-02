@@ -13,6 +13,7 @@ use Carbon\CarbonPeriod;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
@@ -54,6 +55,7 @@ class KalenderController extends Controller
         }
 
         $semesters = Semester::where('unit_id', $unit->id)->orderBy('tanggal_mulai')->get();
+        $liburNasional = $this->kalender->liburNasional();
 
         return view('admin.kalender.index', [
             'judul'          => 'Kalender Akademik',
@@ -68,6 +70,9 @@ class KalenderController extends Controller
             'semesterAktif'  => $semesters->first(fn ($s) => $bulan->between($s->tanggal_mulai->copy()->startOfMonth(), $s->tanggal_selesai)),
             'daftarKategori' => KalenderService::KATEGORI,
             'daftarBerlaku'  => KalenderService::BERLAKU,
+            'agendaRutin'    => KalenderService::agendaRutin(),
+            'liburNasional'  => $liburNasional,
+            'tahunLibur'     => isset($liburNasional[$bulan->year]) ? $bulan->year : array_key_last($liburNasional),
         ]);
     }
 
@@ -144,15 +149,102 @@ class KalenderController extends Controller
         return back()->with('sukses', "Semester {$nomor} Tahun Ajaran {$data['tahun_ajaran']} disimpan.");
     }
 
+    /** Muat libur nasional & cuti bersama yang dicentang dari config/libur_nasional.php. */
+    public function simpanLiburNasional(Request $request)
+    {
+        $semua = config('libur_nasional', []);
+
+        $validator = Validator::make($request->all(), [
+            'tahun'   => ['required', Rule::in(array_keys($semua))],
+            'pilih'   => ['required', 'array'],
+            'pilih.*' => ['integer'],
+        ], [
+            'tahun.required' => 'Pilih tahun terlebih dahulu.',
+            'tahun.in'       => 'Data libur nasional tahun tersebut belum tersedia.',
+            'pilih.required' => 'Centang minimal satu tanggal yang akan dimuat.',
+        ]);
+
+        if ($validator->fails()) {
+            return back()->withErrors($validator, 'libur')->withInput()->with('modal', 'libur');
+        }
+
+        $tahun = (int) $request->input('tahun');
+        $daftar = $semua[$tahun]['daftar'];
+        $tercatat = $this->kalender->tanggalLiburTercatat();
+        $dibuat = collect();
+        $dilewati = 0;
+
+        DB::transaction(function () use ($request, $daftar, $dibuat, &$tercatat, &$dilewati) {
+            foreach (array_unique(array_map('intval', $request->input('pilih'))) as $i) {
+                if (! isset($daftar[$i])) {
+                    continue;
+                }
+
+                [$tanggal, $nama, $kategori] = $daftar[$i];
+
+                // Tanggal yang sudah tercatat sebagai libur nasional/cuti bersama tidak dimasukkan dua kali
+                if (isset($tercatat[$tanggal])) {
+                    $dilewati++;
+                    continue;
+                }
+
+                $dibuat->push(KalenderEvent::create([
+                    'unit_id'         => null,
+                    'nama'            => $nama,
+                    'kategori'        => $kategori,
+                    'berlaku_untuk'   => 'Guru dan Staf',
+                    'tanggal_mulai'   => $tanggal,
+                    'tanggal_selesai' => $tanggal,
+                    'created_by'      => $request->user()->id,
+                ]));
+                $tercatat[$tanggal] = true;
+            }
+        });
+
+        // Tanggal lewat yang tercakup dihitung ulang (mis. Alpa -> Libur)
+        $jumlah = $dibuat->isEmpty() ? 0 : $this->statusHarian->hitungUlang(
+            Carbon::parse($dibuat->min('tanggal_mulai')),
+            Carbon::parse($dibuat->max('tanggal_selesai'))
+        );
+
+        $pesan = $dibuat->count()." tanggal libur nasional/cuti bersama {$tahun} ditambahkan.";
+        if ($dilewati > 0) {
+            $pesan .= " {$dilewati} tanggal dilewati karena sudah ada di kalender.";
+        }
+        if ($jumlah > 0) {
+            $pesan .= " Status presensi {$jumlah} tanggal yang sudah lewat dihitung ulang.";
+        }
+
+        return redirect()
+            ->route('admin.kalender', ['unit' => $request->input('_unit'), 'bulan' => $request->input('_bulan')])
+            ->with('sukses', $pesan);
+    }
+
     private function validasi(Request $request, string $mode): array
     {
+        // Agenda rutin: nama, kategori, dan berlaku untuk mengikuti format baku (config/kalender.php)
+        $daftarAgenda = KalenderService::agendaRutin();
+        $input = $request->all();
+        $agenda = $input['agenda'] ?? null;
+
+        if (is_string($agenda) && isset($daftarAgenda[$agenda])) {
+            $input = KalenderService::terapkanAgenda($agenda, $input);
+        }
+
         $validator = Validator::make(
-            $request->all(),
-            KalenderService::aturan(),
-            KalenderService::pesan(),
-            KalenderService::atribut()
+            $input,
+            KalenderService::aturan() + ['agenda' => ['required', Rule::in([...array_keys($daftarAgenda), 'lainnya'])]],
+            KalenderService::pesan() + ['agenda.required' => 'Pilih agenda rutin, atau "Lainnya" untuk kegiatan yang tidak ada di daftar.'],
+            KalenderService::atribut() + ['agenda' => 'Agenda']
         );
-        $validator->after(fn ($v) => KalenderService::cekTambahan($v, $request->all()));
+        $validator->after(function ($v) use ($input, $agenda, $daftarAgenda) {
+            KalenderService::cekTambahan($v, $input);
+
+            // "Lainnya" tidak boleh dipakai untuk menulis ulang agenda rutin dengan nama berbeda
+            if ($agenda === 'lainnya' && ($kunci = KalenderService::cariAgenda($input['nama'] ?? null))) {
+                $v->errors()->add('nama', "Nama ini termasuk agenda rutin. Pilih \"{$daftarAgenda[$kunci]['nama']}\" pada daftar Agenda.");
+            }
+        });
 
         if ($validator->fails()) {
             throw new HttpResponseException(
@@ -160,7 +252,7 @@ class KalenderController extends Controller
             );
         }
 
-        $data = $validator->validated();
+        $data = Arr::except($validator->validated(), ['agenda']);
 
         // Jam khusus hanya untuk Hari Kerja Tambahan
         if ($data['kategori'] !== KalenderEvent::HARI_KERJA_TAMBAHAN) {
