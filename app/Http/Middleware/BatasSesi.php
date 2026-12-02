@@ -32,8 +32,12 @@ class BatasSesi
                     ->with('info', 'Sesi berakhir karena tidak ada aktivitas. Silakan masuk kembali.');
             }
 
-            // Setiap aktivitas mengulang hitungan dari awal
-            $sesi->put('terakhir_aktif', now()->timestamp);
+            // Setiap aktivitas mengulang hitungan dari awal.
+            // Pemeriksaan pop up notifikasi berkala bukan aktivitas pengguna,
+            // sehingga tidak memperpanjang sesi walaupun tab dibiarkan terbuka.
+            if (! $request->routeIs('notifikasi.cek')) {
+                $sesi->put('terakhir_aktif', now()->timestamp);
+            }
 
             // Sesi dari login otomatis tidak diingat browser (requirement 10.1)
             if ($otomatis) {

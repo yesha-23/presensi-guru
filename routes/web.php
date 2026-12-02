@@ -60,6 +60,8 @@ Route::middleware(['auth', 'batas.sesi'])->group(function () {
     Route::get('/notifikasi', [NotifikasiController::class, 'index'])->name('notifikasi');
     Route::get('/notifikasi/{id}/buka', [NotifikasiController::class, 'buka'])->name('notifikasi.buka');
     Route::post('/notifikasi/baca-semua', [NotifikasiController::class, 'bacaSemua'])->name('notifikasi.baca-semua');
+    // Pemeriksaan berkala pop up notifikasi (tidak memperpanjang sesi, lihat BatasSesi)
+    Route::get('/notifikasi/cek', [NotifikasiController::class, 'cek'])->name('notifikasi.cek');
 
     // Bukti izin/sakit: dicek di controller (pemilik, penyetuju, administrator)
     Route::get('/pengajuan/{pengajuan}/bukti', BuktiPengajuanController::class)->name('pengajuan.bukti');
