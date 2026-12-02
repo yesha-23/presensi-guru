@@ -52,9 +52,20 @@
                 <tr>
                     <th class="sticky left-0 top-0 z-30 w-10 min-w-[2.5rem] max-w-[2.5rem] bg-gray-900 px-2 py-2 text-center font-semibold">No</th>
                     <th class="sticky left-10 top-0 z-30 min-w-[9rem] bg-gray-900 px-3 py-2 text-left font-semibold md:min-w-[14rem]">Nama</th>
-                    @foreach ($format['kolom'] as [$judulKolom, $satuan, $isiKolom])
+                    @foreach ($format['kolom'] as $kolom)
+                        @php
+                            [$judulKolom, $satuan, $isiKolom] = $kolom;
+                            // Arti singkatan kolom (tooltip); kolom manual diberi catatan tambahan
+                            $arti = trim(($kolom[3] ?? '').($isiKolom ? '' : ' Diisi manual oleh bagian administrasi pada berkas Excel.'));
+                        @endphp
                         <th class="{{ $th }} {{ $isiKolom ? 'bg-gray-900' : 'bg-gray-700' }}">
-                            {{ $judulKolom }}<div class="text-xs font-normal opacity-70">{{ $satuan }}</div>
+                            @if ($arti !== '')
+                                <span tabindex="0" role="button" data-keterangan="{{ $arti }}"
+                                      class="cursor-help rounded underline decoration-white/60 decoration-dotted underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-white/70">{{ $judulKolom }}</span>
+                            @else
+                                {{ $judulKolom }}
+                            @endif
+                            <div class="text-xs font-normal opacity-70">{{ $satuan }}</div>
                         </th>
                     @endforeach
                     <th class="sticky top-0 z-20 bg-gray-900 px-3 py-2 text-left font-semibold">Keterangan</th>
