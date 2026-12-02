@@ -183,6 +183,7 @@ Route::middleware(['auth', 'batas.sesi'])->group(function () {
         Route::get('/kalender', [KalenderController::class, 'index'])->name('kalender');
         Route::post('/kalender', [KalenderController::class, 'store'])->name('kalender.store');
         Route::post('/kalender/semester', [KalenderController::class, 'simpanSemester'])->name('kalender.semester');
+        Route::post('/kalender/libur-nasional', [KalenderController::class, 'simpanLiburNasional'])->name('kalender.libur-nasional');
         Route::put('/kalender/{entri}', [KalenderController::class, 'update'])->name('kalender.update');
         Route::delete('/kalender/{entri}', [KalenderController::class, 'destroy'])->name('kalender.destroy');
 

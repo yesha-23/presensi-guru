@@ -7,6 +7,7 @@ use App\Models\Pengaturan;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -138,5 +139,110 @@ class KalenderService
             && ($data['berlaku_untuk'] ?? null) !== 'Guru dan Staf') {
             $validator->errors()->add('berlaku_untuk', 'Hari Kerja Tambahan harus berlaku untuk Guru dan Staf.');
         }
+    }
+
+    // ---------- Agenda rutin (config/kalender.php) ----------
+
+    /** Semua agenda rutin, dikunci dengan slug nama (mis. 'libur-akhir-semester-1'). */
+    public static function agendaRutin(): array
+    {
+        static $daftar = null;
+
+        return $daftar ??= collect(config('kalender.agenda_rutin', []))
+            ->flatMap(fn ($isi, $kelompok) => collect($isi)->map(fn ($a) => $a + [
+                'kelompok'      => $kelompok,
+                'berlaku_bebas' => false,
+                'keterangan'    => null,
+                'tanggal'       => null,
+                'jam_masuk'     => null,
+                'jam_pulang'    => null,
+                'alias'         => [],
+            ]))
+            ->keyBy(fn ($a) => Str::slug($a['nama']))
+            ->all();
+    }
+
+    /** Cari agenda rutin dari nama atau alias (huruf besar/kecil dan tanda baca diabaikan). */
+    public static function cariAgenda(?string $nama): ?string
+    {
+        $dicari = self::bentukDasar($nama);
+        if ($dicari === '') {
+            return null;
+        }
+
+        foreach (self::agendaRutin() as $kunci => $agenda) {
+            foreach ([$agenda['nama'], ...$agenda['alias']] as $sebutan) {
+                if (self::bentukDasar($sebutan) === $dicari) {
+                    return $kunci;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** Timpa nama & kategori (dan berlaku untuk, jika dikunci atau diminta) dengan format baku agenda. */
+    public static function terapkanAgenda(string $kunci, array $data, bool $isiBerlaku = false): array
+    {
+        $agenda = self::agendaRutin()[$kunci];
+        $data['nama'] = $agenda['nama'];
+        $data['kategori'] = $agenda['kategori'];
+
+        if (! $agenda['berlaku_bebas'] || $isiBerlaku) {
+            $data['berlaku_untuk'] = $agenda['berlaku_untuk'];
+        }
+
+        return $data;
+    }
+
+    private static function bentukDasar(?string $teks): string
+    {
+        return Str::of((string) $teks)->lower()->replace('&', ' dan ')->replaceMatches('/[^a-z0-9]+/', ' ')->squish()->value();
+    }
+
+    // ---------- Libur nasional & cuti bersama (config/libur_nasional.php) ----------
+
+    /** Tanggal (Y-m-d) yang sudah tercatat sebagai Libur Nasional / Cuti Bersama di kalender. */
+    public function tanggalLiburTercatat(): array
+    {
+        $tanggal = [];
+        KalenderEvent::whereIn('kategori', ['Libur Nasional', 'Cuti Bersama'])
+            ->get(['tanggal_mulai', 'tanggal_selesai'])
+            ->each(function ($e) use (&$tanggal) {
+                foreach (CarbonPeriod::create($e->tanggal_mulai, $e->tanggal_selesai) as $t) {
+                    $tanggal[$t->toDateString()] = true;
+                }
+            });
+
+        return $tanggal;
+    }
+
+    /** Daftar per tahun untuk pratinjau: sudah tercatat atau belum, jatuh di hari kerja atau tidak. */
+    public function liburNasional(): array
+    {
+        $tercatat = $this->tanggalLiburTercatat();
+        $hariKerja = $this->hariKerja();
+        $hasil = [];
+
+        foreach (config('libur_nasional', []) as $tahun => $isi) {
+            $hasil[$tahun] = [
+                'sumber' => $isi['sumber'] ?? '',
+                'daftar' => collect($isi['daftar'] ?? [])->map(function ($baris, $i) use ($tercatat, $hariKerja) {
+                    [$tanggal, $nama, $kategori] = $baris;
+                    $carbon = Carbon::parse($tanggal);
+
+                    return [
+                        'indeks'    => $i,
+                        'tanggal'   => $carbon,
+                        'nama'      => $nama,
+                        'kategori'  => $kategori,
+                        'ada'       => isset($tercatat[$tanggal]),
+                        'hariKerja' => in_array($carbon->dayOfWeekIso, $hariKerja, true),
+                    ];
+                })->all(),
+            ];
+        }
+
+        return $hasil;
     }
 }

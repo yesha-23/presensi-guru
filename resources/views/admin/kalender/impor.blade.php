@@ -106,7 +106,12 @@
                             <td class="px-4 py-3 text-gray-500">{{ $baris['baris'] }}</td>
                             <td class="px-4 py-3 font-semibold">{{ $d['tanggal_mulai'] ?? '(kosong)' }}</td>
                             <td class="px-4 py-3 font-semibold">{{ $d['tanggal_selesai'] ?? '(kosong)' }}</td>
-                            <td class="px-4 py-3">{{ $d['nama'] ?? '(kosong)' }}</td>
+                            <td class="px-4 py-3">
+                                {{ $d['nama'] ?? '(kosong)' }}
+                                @if (! empty($baris['nama_asal']))
+                                    <span class="block text-xs text-gray-500">Diseragamkan dari: {{ $baris['nama_asal'] }}</span>
+                                @endif
+                            </td>
                             <td class="px-4 py-3">
                                 {{ $d['kategori'] }}
                                 @if ($d['kategori'] === \App\Models\KalenderEvent::HARI_KERJA_TAMBAHAN && $d['jam_masuk'])

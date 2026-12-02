@@ -73,10 +73,25 @@ class KalenderImporController extends Controller
             ['berlaku_untuk', 'Guru dan Staf, atau Siswa. Libur siswa dan libur guru-staf dicatat sebagai baris terpisah.'],
             ['unit', 'Semua, SD, atau KBTK. Kosong = unit yang dipilih saat mengunggah.'],
             ['jam_masuk, jam_pulang', 'Hanya untuk Hari Kerja Tambahan, format HH:MM (contoh 07:00).'],
+            ['Agenda rutin', 'Nama yang termasuk agenda rutin (lembar "Agenda Rutin") otomatis diseragamkan nama, kategori, dan berlaku untuknya.'],
+            ['Libur nasional', 'Tidak perlu diimpor; gunakan tombol "Libur nasional" di halaman Kalender Akademik.'],
         ]);
         $petunjuk->getStyle('A1:B1')->getFont()->setBold(true);
         $petunjuk->getColumnDimension('A')->setAutoSize(true);
         $petunjuk->getColumnDimension('B')->setAutoSize(true);
+
+        $lembarAgenda = $buku->createSheet()->setTitle('Agenda Rutin');
+        $lembarAgenda->fromArray([['nama', 'kategori', 'berlaku_untuk', 'keterangan']]);
+        $lembarAgenda->fromArray(collect(KalenderService::agendaRutin())->map(fn ($a) => [
+            $a['nama'],
+            $a['kategori'],
+            $a['berlaku_untuk'].($a['berlaku_bebas'] ? ' (dapat diubah)' : ''),
+            $a['keterangan'],
+        ])->values()->all(), null, 'A2', true);
+        $lembarAgenda->getStyle('A1:D1')->getFont()->setBold(true);
+        foreach (range('A', 'D') as $kolom) {
+            $lembarAgenda->getColumnDimension($kolom)->setAutoSize(true);
+        }
 
         $buku->setActiveSheetIndex(0);
 
@@ -154,14 +169,36 @@ class KalenderImporController extends Controller
                 'jam_pulang'      => $this->jam($mentah['jam_pulang']),
             ];
 
+            // Agenda rutin: seragamkan penulisan nama, kategori, dan berlaku untuk (config/kalender.php)
+            $namaAsal = $data['nama'];
+            $bentrok = null;
+            if ($kunci = KalenderService::cariAgenda($data['nama'])) {
+                $agenda = KalenderService::agendaRutin()[$kunci];
+                $berlakuKosong = $berlaku === '';
+
+                if (! $agenda['berlaku_bebas'] && ! $berlakuKosong && $data['berlaku_untuk'] !== $agenda['berlaku_untuk']) {
+                    $bentrok = "Agenda \"{$agenda['nama']}\" berlaku untuk {$agenda['berlaku_untuk']}. Untuk libur guru dan staf, pakai agenda libur pegawai.";
+                }
+
+                $data = KalenderService::terapkanAgenda($kunci, $data, $berlakuKosong);
+                $data['jam_masuk'] ??= $agenda['jam_masuk'];
+                $data['jam_pulang'] ??= $agenda['jam_pulang'];
+            }
+
             $validator = Validator::make($data, KalenderService::aturan(), KalenderService::pesan(), KalenderService::atribut());
-            $validator->after(fn ($v) => KalenderService::cekTambahan($v, $data));
+            $validator->after(function ($v) use ($data, $bentrok) {
+                KalenderService::cekTambahan($v, $data);
+                if ($bentrok) {
+                    $v->errors()->add('berlaku_untuk', $bentrok);
+                }
+            });
             $validator->fails();
 
             $hasil[] = [
-                'baris' => $i + 2,
-                'data'  => $data,
-                'galat' => array_values(array_unique($validator->errors()->all())),
+                'baris'     => $i + 2,
+                'data'      => $data,
+                'nama_asal' => $namaAsal !== $data['nama'] ? $namaAsal : null,
+                'galat'     => array_values(array_unique($validator->errors()->all())),
             ];
         }
 
