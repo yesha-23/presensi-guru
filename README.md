@@ -1,59 +1,163 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Sistem Informasi Pengelolaan Presensi Guru
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Sistem informasi presensi guru dan karyawan berbasis web untuk **YPK Teruna Bangsa Yogyakarta** (unit SD serta KB & TK). Presensi dilakukan dari telepon genggam masing-masing dengan **pengenalan wajah, deteksi kedipan mata, dan pembatasan lokasi (geofencing)**. Data presensi diolah menjadi rekap bulanan format yayasan dan laporan pendukung **Penilaian Kinerja Guru (PKG)**.
 
-## About Laravel
+Dikembangkan sebagai bagian dari skripsi:
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+> *Sistem Informasi Pengelolaan Presensi Guru Berbasis Web untuk Mendukung Penilaian Kinerja Guru pada YPK Teruna Bangsa Yogyakarta*
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+**Versi yang dibahas dalam naskah skripsi:** tag [`v1.0-skripsi`](../../tree/v1.0-skripsi)
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+---
 
-## Learning Laravel
+## Fitur utama
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+| Peran | Fitur |
+|---|---|
+| **Pegawai** (guru, karyawan, tendik) | Presensi datang dan pulang dengan pengenalan wajah + kedipan mata + radius lokasi; pengajuan izin, sakit, dan lembur beserta bukti; riwayat presensi; notifikasi |
+| **Administrator** | Data pegawai dan impor Excel; pendaftaran wajah (tiga foto dengan persetujuan biometrik); kalender akademik dan impor Excel (agenda rutin, libur nasional, hari kerja tambahan); jam kerja per unit/kategori dan jam kerja khusus pegawai; koreksi presensi; surat tugas dengan tanda tangan digital; rekap presensi; pengaturan sistem |
+| **Kepala Sekolah** | Persetujuan izin, sakit, lembur, dan surat tugas; pemantauan kehadiran unit; rekap presensi; Laporan PKG |
+| **Ketua Yayasan** | Persetujuan pengajuan kepala sekolah dan surat tugas; ringkasan kehadiran seluruh unit; rekap dan Laporan PKG |
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+Fitur pendukung:
 
-## Laravel Sponsors
+- Rekap bulanan mengikuti periode penggajian yayasan (tanggal 26 – 25) dan dapat diunduh dalam format Excel/PDF.
+- Penjadwal otomatis: pengingat presensi, penutupan hari (status alpa), dan rekap mingguan.
+- Status presensi: Hadir, Terlambat, Pulang Cepat, Izin, Sakit, Dinas, Alpa, Libur.
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+## Teknologi
 
-### Premium Partners
+| Bagian | Teknologi |
+|---|---|
+| Backend | Laravel 12, PHP 8.3 |
+| Basis data | MySQL 8 |
+| Antarmuka | Blade, Tailwind CSS 4, Vite, ikon Lucide |
+| Pengenalan wajah | [face-api.js](https://github.com/vladmandic/face-api) (pencocokan 1:N, jarak Euclidean) dan deteksi kedipan dengan Eye Aspect Ratio (EAR) |
+| Lokasi | Geolocation API peramban dan rumus Haversine |
+| Dokumen | PhpSpreadsheet (Excel), DomPDF (PDF) |
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+## Struktur folder penting
 
-## Contributing
+```
+app/
+├── Console/Commands/      # presensi:pengingat, presensi:tutup-hari, presensi:rekap-mingguan
+├── Http/Controllers/      # controller pegawai, kepala sekolah, ketua yayasan
+│   └── Admin/             # controller khusus administrator
+├── Models/
+└── Services/              # logika bisnis (presensi, kalender, rekap, dll.)
+config/
+├── kalender.php           # daftar agenda rutin kalender akademik
+├── libur_nasional.php     # data libur nasional dan cuti bersama
+├── menu.php               # menu per peran
+└── rekap.php              # pengaturan rekap
+database/
+├── migrations/
+└── seeders/               # data master dan akun uji
+public/models/             # bobot model face-api.js
+resources/
+├── js/wajah.js            # pengenalan wajah dan deteksi kedipan
+└── views/                 # tampilan Blade
+routes/
+├── web.php
+└── console.php            # jadwal perintah otomatis
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Menjalankan di komputer lokal
 
-## Code of Conduct
+### Kebutuhan
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+- PHP 8.3 (ekstensi `gd`, `zip`, `mbstring`, `pdo_mysql`)
+- Composer 2
+- Node.js 20 atau lebih baru
+- MySQL 8 (misalnya melalui Laragon atau XAMPP)
 
-## Security Vulnerabilities
+### Langkah instalasi
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+```bash
+git clone https://github.com/yesha-23/presensi-guru.git
+cd presensi-guru
 
-## License
+composer install
+npm install
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
+php artisan key:generate
+```
+
+Ubah bagian basis data di `.env`:
+
+```env
+APP_NAME="Presensi Guru"
+APP_TIMEZONE=Asia/Jakarta
+
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=presensi_guru
+DB_USERNAME=root
+DB_PASSWORD=
+```
+
+Buat basis data `presensi_guru`, lalu jalankan:
+
+```bash
+php artisan migrate --seed
+npm run build
+php artisan serve
+```
+
+Buka `http://127.0.0.1:8000`.
+
+Untuk pengembangan (server, antrean, log, dan Vite sekaligus):
+
+```bash
+composer run dev
+```
+
+### Penjadwal dan antrean
+
+```bash
+php artisan queue:work          # memproses notifikasi
+php artisan schedule:work       # menjalankan jadwal otomatis (lokal)
+```
+
+Perintah dapat juga dijalankan manual, misalnya:
+
+```bash
+php artisan presensi:tutup-hari --tanggal=2026-11-20
+php artisan presensi:pengingat
+```
+
+### Mencoba dari telepon genggam
+
+Kamera dan lokasi pada peramban hanya dapat digunakan melalui **HTTPS**. Untuk mencoba dari telepon genggam, gunakan tunnel HTTPS, misalnya Cloudflare Tunnel:
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:8000
+```
+
+Lalu sesuaikan `APP_URL` di `.env` dengan alamat tunnel.
+
+## Akun uji
+
+`php artisan migrate --seed` membuat akun uji berikut. Login dapat memakai NIP atau email.
+
+| Peran | NIP |
+|---|---|
+| Administrator | ADM001 |
+| Kepala Sekolah SD | KS001 |
+| Kepala Sekolah KB & TK | KS002 |
+| Ketua Yayasan | KY001 |
+| Guru SD | GR001 |
+| Tendik KB & TK | TD001 |
+
+Kata sandi awal akun uji tercantum di `database/seeders/AkunUjiSeeder.php`. Akun ini hanya untuk pengujian; **jangan menjalankan seeder akun uji pada server produksi**.
+
+## Pengujian
+
+- **Black box**: 248 skenario (231 fungsional dan 17 keamanan) dengan teknik Equivalence Partitioning dan Boundary Value Analysis, seluruhnya lulus.
+- **Usabilitas**: 6 responden, 50 percobaan tugas. Success rate 97,00%, efisiensi 88,84%, tingkat error 6,00%. Skor PSSUQ: SYSUSE 4,69; INFOQUAL 4,58; INTERQUAL 4,67; OVERALL 4,65.
+
+## Privasi data
+
+Repositori ini **tidak** memuat data asli pegawai, foto/deskriptor wajah, maupun berkas `.env`. Data wajah disimpan sebagai deskriptor numerik setelah pegawai memberikan persetujuan biometrik.
